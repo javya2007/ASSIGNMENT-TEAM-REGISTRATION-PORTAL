@@ -7,6 +7,8 @@ import { TableSkeleton } from '../../components/Skeletons'
 import AlertBanner from '../../components/AlertBanner'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import RegisterTeamModal from '../../components/admin/RegisterTeamModal'
+import AutoRefreshBar from '../../components/admin/AutoRefreshBar'
+import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 
 export default function AdminTeamsPage() {
   const location = useLocation()
@@ -36,8 +38,8 @@ export default function AdminTeamsPage() {
     return () => clearTimeout(timer)
   }, [search])
 
-  const fetchTeams = useCallback(async () => {
-    setLoading(true)
+  const fetchTeams = useCallback(async (signal, { silent = false } = {}) => {
+    if (!silent) setLoading(true)
     setError('')
     try {
       const data = await api.getAdminTeams({
@@ -46,6 +48,7 @@ export default function AdminTeamsPage() {
         search: debouncedSearch.trim(),
         page,
         page_size: 20,
+        signal,
       })
       if (Array.isArray(data)) {
         setTeams(data)
@@ -57,15 +60,27 @@ export default function AdminTeamsPage() {
         setTotalCount(data.total || 0)
       }
     } catch (err) {
+      if (err?.isAborted) return
+      if (silent) throw err
       setError(err.message || 'Failed to load teams.')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [sizeFilter, sectionFilter, debouncedSearch, page])
 
+  const {
+    lastUpdatedText,
+    isRefreshing,
+    refreshError,
+    markUpdated,
+    triggerRefresh,
+  } = useAutoRefresh((signal) => fetchTeams(signal, { silent: true }))
+
   useEffect(() => {
-    fetchTeams()
-  }, [fetchTeams])
+    const controller = new AbortController()
+    fetchTeams(controller.signal).then(() => markUpdated())
+    return () => controller.abort()
+  }, [fetchTeams, markUpdated])
 
   const handleConfirmClearTeam = async () => {
     if (!clearTarget || clearing || clearingAll) return
@@ -117,6 +132,11 @@ export default function AdminTeamsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <AutoRefreshBar
+            lastUpdatedText={lastUpdatedText}
+            isRefreshing={isRefreshing}
+            onRefresh={() => triggerRefresh()}
+          />
           <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-[#010D47]">
             Total Teams: <span className="text-[#FF6600]">{totalCount}</span>
           </div>
@@ -185,6 +205,7 @@ export default function AdminTeamsPage() {
       </div>
 
       {clearNotice && <AlertBanner type="success">{clearNotice}</AlertBanner>}
+      {refreshError && <AlertBanner type="error">Auto-refresh failed: {refreshError}</AlertBanner>}
       {error && <AlertBanner type="error">{error}</AlertBanner>}
 
       {loading ? (

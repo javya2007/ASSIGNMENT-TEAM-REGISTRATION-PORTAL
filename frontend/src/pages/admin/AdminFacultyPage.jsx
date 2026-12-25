@@ -178,12 +178,34 @@ export default function AdminFacultyPage() {
     return () => clearTimeout(t)
   }, [teamSearch])
 
-  const loadCoreData = useCallback(async () => {
+  const loadActiveFacultiesForSelect = useCallback(async (signal) => {
+    try {
+      const selectData = await api.getFaculties({
+        status: 'Active',
+        sort_by: 'serial',
+        sort_dir: 'asc',
+        signal,
+      })
+      setAllFacultiesForSelect(Array.isArray(selectData) ? selectData : [])
+    } catch (err) {
+      if (!err?.isAborted) {
+        // Non-fatal for dropdown
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadActiveFacultiesForSelect(controller.signal)
+    return () => controller.abort()
+  }, [loadActiveFacultiesForSelect])
+
+  const loadCoreData = useCallback(async (signal) => {
     setLoading(true)
     setError('')
     try {
-      const [ovData, listData, selectData, srvData] = await Promise.all([
-        api.getFacultyOverview(),
+      const [ovData, listData, srvData] = await Promise.all([
+        api.getFacultyOverview(signal ? { signal } : {}),
         api.getFaculties({
           search: debouncedSearch.trim(),
           status: statusFilter,
@@ -192,17 +214,17 @@ export default function AdminFacultyPage() {
           sort_dir: sortDir,
           page,
           page_size: 25,
+          signal,
         }),
-        api.getFaculties({ status: 'Active', sort_by: 'serial', sort_dir: 'asc' }),
-        api.getAdminServerStatus().catch(() => null),
+        api.getAdminServerStatus(signal ? { signal } : {}).catch(() => null),
       ])
       setOverview(ovData)
       setFaculties(listData.items || [])
       setTotalPages(listData.total_pages || 1)
       setTotalCount(listData.total || 0)
-      setAllFacultiesForSelect(Array.isArray(selectData) ? selectData : [])
       if (srvData) setServerStatus(srvData)
     } catch (err) {
+      if (err?.isAborted) return
       setError(err.message || 'Failed to load faculty data.')
     } finally {
       setLoading(false)
@@ -232,7 +254,9 @@ export default function AdminFacultyPage() {
   }, [activeTab, allocStatusFilter, allocFacultyFilter, teamSizeFilter, debouncedTeamSearch, allocPage])
 
   useEffect(() => {
-    loadCoreData()
+    const controller = new AbortController()
+    loadCoreData(controller.signal)
+    return () => controller.abort()
   }, [loadCoreData])
 
   useEffect(() => {

@@ -97,9 +97,13 @@ def serialize_team(team: Team) -> TeamResponse:
     ]
     email_summary = EmailDeliverySummary(
         total_recipients=len(email_log_items),
-        sent_count=sum(1 for l in email_log_items if l.status == "SENT"),
+        sent_count=sum(
+            1 for l in email_log_items if l.status in ("SENT", "ACCEPTED", "DELIVERED")
+        ),
         failed_count=sum(1 for l in email_log_items if l.status == "FAILED"),
-        pending_count=sum(1 for l in email_log_items if l.status == "PENDING"),
+        pending_count=sum(
+            1 for l in email_log_items if l.status in ("PENDING", "SENDING")
+        ),
     )
 
     alloc = getattr(team, "faculty_allocation", None)
@@ -246,12 +250,13 @@ def check_contact_uniqueness(db: Session, req: CheckContactRequest) -> CheckCont
 def verify_member_eligibility(
     db: Session, current_student: Student, req: VerifyMemberRequest
 ) -> VerifyMemberResponse:
-    student = (
-        db.query(Student)
+    row = (
+        db.query(Student, TeamMember.id)
+        .outerjoin(TeamMember, TeamMember.student_id == Student.id)
         .filter(Student.registration_number == req.registration_number)
         .first()
     )
-    if student is None:
+    if row is None:
         return VerifyMemberResponse(
             valid=False,
             message=NOT_FOUND_MESSAGE,
@@ -259,10 +264,8 @@ def verify_member_eligibility(
             not_found=True,
         )
 
-    existing_membership = (
-        db.query(TeamMember).filter(TeamMember.student_id == student.id).first()
-    )
-    if existing_membership is not None:
+    student, existing_membership_id = row
+    if existing_membership_id is not None:
         return VerifyMemberResponse(
             valid=False,
             message=ALREADY_REGISTERED_MESSAGE,

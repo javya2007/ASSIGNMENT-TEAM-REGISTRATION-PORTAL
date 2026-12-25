@@ -1,9 +1,9 @@
 from fastapi import Cookie, Depends, Header, HTTPException, status
 import jwt
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Admin, Student
+from app.models import Admin, Student, TeamMember
 from app.security import ACCESS_COOKIE_NAME, decode_access_token
 from app.services.server_management_service import ensure_student_portal_available
 
@@ -56,6 +56,7 @@ def get_current_student(
     reg_no = payload.get("sub")
     student = (
         db.query(Student)
+        .options(joinedload(Student.team_membership).joinedload(TeamMember.team))
         .filter(Student.registration_number == reg_no)
         .first()
     )

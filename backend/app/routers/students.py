@@ -29,14 +29,8 @@ router = APIRouter(prefix="/api/student", tags=["Student"])
 )
 def get_my_profile(
     student: Student = Depends(get_current_student),
-    db: Session = Depends(get_db),
 ):
-    membership = (
-        db.query(TeamMember)
-        .options(joinedload(TeamMember.team))
-        .filter(TeamMember.student_id == student.id)
-        .first()
-    )
+    membership = student.team_membership
     group_name = resolve_student_group_display(student.group_name, student.section)
 
     return StudentProfileResponse(

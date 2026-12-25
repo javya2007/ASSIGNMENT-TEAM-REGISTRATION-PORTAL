@@ -60,7 +60,7 @@ def verify_member(
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
-    if get_student_team(db, student.id) is not None:
+    if student.team_membership is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Your team registration is already submitted and locked.",
@@ -111,7 +111,7 @@ def submit_team_registration(
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
-    if get_student_team(db, student.id) is not None:
+    if student.team_membership is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="You are already registered in a submitted team. Registrations cannot be edited.",

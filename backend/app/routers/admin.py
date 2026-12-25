@@ -145,48 +145,53 @@ def get_dashboard_stats(
     db: Session = Depends(get_db),
 ):
     def _load_stats() -> dict:
-        total_students = db.query(func.count(Student.id)).scalar() or 0
-        team_agg = db.query(
+        # Consolidate dashboard counts into 2 compact aggregate queries instead of 6 separate round-trips
+        student_fac_row = db.query(
+            db.query(func.count(Student.id)).scalar_subquery(),
+            db.query(func.count(func.distinct(TeamMember.student_id))).scalar_subquery(),
+            db.query(func.count(Faculty.id)).scalar_subquery(),
+            db.query(
+                func.coalesce(func.sum(case((Faculty.status == "Active", 1), else_=0)), 0)
+            ).scalar_subquery(),
+            db.query(
+                func.coalesce(func.sum(case((EmailLog.status.in_(("SENT", "ACCEPTED", "DELIVERED")), 1), else_=0)), 0)
+            ).scalar_subquery(),
+            db.query(
+                func.coalesce(func.sum(case((EmailLog.status == "FAILED", 1), else_=0)), 0)
+            ).scalar_subquery(),
+            db.query(
+                func.coalesce(func.sum(case((EmailLog.status.in_(("PENDING", "SENDING")), 1), else_=0)), 0)
+            ).scalar_subquery(),
+        ).one()
+
+        total_students = int(student_fac_row[0] or 0)
+        total_registered_students = int(student_fac_row[1] or 0)
+        students_not_registered = max(0, total_students - total_registered_students)
+        total_faculty = int(student_fac_row[2] or 0)
+        active_faculty = int(student_fac_row[3] or 0)
+        email_sent_count = int(student_fac_row[4] or 0)
+        email_failed_count = int(student_fac_row[5] or 0)
+        email_pending_count = int(student_fac_row[6] or 0)
+
+        team_alloc_row = db.query(
             func.count(Team.id),
             func.coalesce(func.sum(case((Team.team_size == 2, 1), else_=0)), 0),
             func.coalesce(func.sum(case((Team.team_size == 3, 1), else_=0)), 0),
             func.coalesce(func.sum(case((Team.team_size == 4, 1), else_=0)), 0),
-        ).one()
+            func.count(FacultyTeamAllocation.id),
+            func.coalesce(
+                func.sum(case((FacultyTeamAllocation.id.isnot(None), Team.team_size), else_=0)),
+                0,
+            ),
+        ).outerjoin(FacultyTeamAllocation, FacultyTeamAllocation.team_id == Team.id).one()
 
-        total_teams = int(team_agg[0] or 0)
-        two_member_teams = int(team_agg[1] or 0)
-        three_member_teams = int(team_agg[2] or 0)
-        four_member_teams = int(team_agg[3] or 0)
-
-        total_registered_students = (
-            db.query(func.count(func.distinct(TeamMember.student_id))).scalar() or 0
-        )
-        students_not_registered = max(0, total_students - total_registered_students)
-
-        email_agg = db.query(
-            func.coalesce(func.sum(case((EmailLog.status == "SENT", 1), else_=0)), 0),
-            func.coalesce(func.sum(case((EmailLog.status == "FAILED", 1), else_=0)), 0),
-            func.coalesce(func.sum(case((EmailLog.status == "PENDING", 1), else_=0)), 0),
-        ).one()
-
-        fac_agg = db.query(
-            func.count(Faculty.id),
-            func.coalesce(func.sum(case((Faculty.status == "Active", 1), else_=0)), 0),
-        ).one()
-        total_faculty = int(fac_agg[0] or 0)
-        active_faculty = int(fac_agg[1] or 0)
-
-        alloc_agg = (
-            db.query(
-                func.count(FacultyTeamAllocation.id),
-                func.coalesce(func.sum(Team.team_size), 0),
-            )
-            .join(Team, Team.id == FacultyTeamAllocation.team_id)
-            .one()
-        )
-        total_allocated_teams = int(alloc_agg[0] or 0)
+        total_teams = int(team_alloc_row[0] or 0)
+        two_member_teams = int(team_alloc_row[1] or 0)
+        three_member_teams = int(team_alloc_row[2] or 0)
+        four_member_teams = int(team_alloc_row[3] or 0)
+        total_allocated_teams = int(team_alloc_row[4] or 0)
         unallocated_teams = max(0, total_teams - total_allocated_teams)
-        total_students_under_faculty = int(alloc_agg[1] or 0)
+        total_students_under_faculty = int(team_alloc_row[5] or 0)
 
         availability = get_portal_availability(db)
         return AdminDashboardStats(
@@ -200,9 +205,9 @@ def get_dashboard_stats(
             portal_status=availability.portal_status,
             team_selection_status=availability.team_selection_status,
             faculty_selection_status=availability.faculty_selection_status,
-            email_sent_count=int(email_agg[0] or 0),
-            email_failed_count=int(email_agg[1] or 0),
-            email_pending_count=int(email_agg[2] or 0),
+            email_sent_count=email_sent_count,
+            email_failed_count=email_failed_count,
+            email_pending_count=email_pending_count,
             total_faculty=total_faculty,
             active_faculty=active_faculty,
             total_allocated_teams=total_allocated_teams,

@@ -22,6 +22,8 @@ import { EMAIL_REGEX, normalizeEmail } from '../../services/validation'
 import { AdminDashboardSkeleton } from '../../components/Skeletons'
 import AlertBanner from '../../components/AlertBanner'
 import ConfirmDialog from '../../components/ConfirmDialog'
+import AutoRefreshBar from '../../components/admin/AutoRefreshBar'
+import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 
 export default function AdminDashboardPage() {
   const [stats, setStats] = useState(null)
@@ -40,21 +42,42 @@ export default function AdminDashboardPage() {
   const [serverFeedback, setServerFeedback] = useState(null)
   const [confirmStopTarget, setConfirmStopTarget] = useState(null)
 
-  const loadStats = useCallback(() => {
-    setLoading(true)
-    Promise.all([
-      api.getAdminStats(),
-      api.getFacultyOverview().catch(() => null),
-      api.getAdminServerStatus().catch(() => null),
-    ])
-      .then(([stData, facData, srvData]) => {
-        setStats(stData)
-        setFacultyOverview(facData)
-        if (srvData) setServerStatus(srvData)
-      })
-      .catch((err) => setError(err.message || 'Failed to load dashboard statistics.'))
-      .finally(() => setLoading(false))
+  const fetchDashboardData = useCallback(async (signal, { initial = false } = {}) => {
+    if (initial) setLoading(true)
+    const reqOpts = signal ? { signal } : {}
+    try {
+      const [stData, facData, srvData] = await Promise.all([
+        api.getAdminStats(reqOpts),
+        api.getFacultyOverview(reqOpts).catch(() => null),
+        api.getAdminServerStatus(reqOpts).catch(() => null),
+      ])
+      setStats(stData)
+      setFacultyOverview(facData)
+      if (srvData) setServerStatus(srvData)
+      setError('')
+    } catch (err) {
+      if (err?.isAborted) return
+      if (initial) {
+        setError(err.message || 'Failed to load dashboard statistics.')
+      } else {
+        throw err
+      }
+    } finally {
+      if (initial) setLoading(false)
+    }
   }, [])
+
+  const {
+    lastUpdatedText,
+    isRefreshing,
+    refreshError,
+    markUpdated,
+    triggerRefresh,
+  } = useAutoRefresh((signal) => fetchDashboardData(signal, { initial: false }))
+
+  const loadStats = useCallback(() => {
+    fetchDashboardData(undefined, { initial: true }).then(() => markUpdated())
+  }, [fetchDashboardData, markUpdated])
 
   const refreshServerStatus = async () => {
     const srvData = await api.getAdminServerStatus().catch(() => null)
@@ -118,8 +141,10 @@ export default function AdminDashboardPage() {
   }
 
   useEffect(() => {
-    loadStats()
-  }, [loadStats])
+    const controller = new AbortController()
+    fetchDashboardData(controller.signal, { initial: true }).then(() => markUpdated())
+    return () => controller.abort()
+  }, [fetchDashboardData, markUpdated])
 
   const handleRetryFailedEmails = async () => {
     setRetryingEmails(true)
@@ -225,6 +250,11 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <AutoRefreshBar
+            lastUpdatedText={lastUpdatedText}
+            isRefreshing={isRefreshing}
+            onRefresh={() => triggerRefresh()}
+          />
           <Link
             to="/admin/server"
             className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
@@ -252,6 +282,11 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* 4 Primary Stat Cards in One Row on Desktop */}
+      {refreshError && (
+        <AlertBanner type="error">
+          Auto-refresh failed: {refreshError}
+        </AlertBanner>
+      )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {primaryCards.map((card) => {
           const Icon = card.icon

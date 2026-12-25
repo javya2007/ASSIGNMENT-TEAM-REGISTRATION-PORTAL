@@ -111,15 +111,33 @@ function handleUnauthorizedResponse(path) {
 }
 
 async function fetchWithTimeout(url, fetchOptions, timeoutMs = API_REQUEST_TIMEOUT_MS) {
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+  const timeoutController = new AbortController()
+  const callerSignal = fetchOptions.signal
+  const combinedController = new AbortController()
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      const abortErr = new ApiError('Request cancelled.', 0)
+      abortErr.isAborted = true
+      throw abortErr
+    }
+    callerSignal.addEventListener('abort', () => combinedController.abort(), { once: true })
+  }
+  timeoutController.signal.addEventListener('abort', () => combinedController.abort(), { once: true })
+
+  const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs)
   try {
     return await fetch(url, {
       ...fetchOptions,
-      signal: fetchOptions.signal || controller.signal,
+      signal: combinedController.signal,
     })
   } catch (err) {
-    if (err?.name === 'AbortError') {
+    if (err?.isAborted || callerSignal?.aborted) {
+      const abortErr = new ApiError('Request cancelled.', 0)
+      abortErr.isAborted = true
+      throw abortErr
+    }
+    if (err?.name === 'AbortError' || timeoutController.signal.aborted) {
       throw new ApiError(
         'The server took too long to respond. Please try again.',
         408
@@ -140,8 +158,8 @@ async function request(path, options = {}) {
   const expectedRole = options.authRole || resolveExpectedRoleForPath(path)
   const token = isPublicAuthPath(path) ? null : getAuthToken(expectedRole)
 
-  // Deduplicate identical concurrent GET requests so rapid renders/effects share one network call.
-  const dedupeKey = method === 'GET' ? `${url}::${token || ''}` : null
+  // Deduplicate identical concurrent GET requests (unless caller supplies a per-component AbortSignal).
+  const dedupeKey = method === 'GET' && !options.signal ? `${url}::${token || ''}` : null
   if (dedupeKey && inflightGetRequests.has(dedupeKey)) {
     return inflightGetRequests.get(dedupeKey)
   }
@@ -360,8 +378,8 @@ export const api = {
   getMyTeam: () => request('/api/teams/my-team'),
 
   // Admin
-  getAdminStats: () => request('/api/admin/stats'),
-  getAdminStudents: ({ search = '', section = '', status = '', page = null, page_size = 25 } = {}) => {
+  getAdminStats: (reqOpts = {}) => request('/api/admin/stats', reqOpts),
+  getAdminStudents: ({ search = '', section = '', status = '', page = null, page_size = 25, signal } = {}) => {
     const params = new URLSearchParams()
     if (search) params.set('search', search)
     if (section) params.set('section', section)
@@ -371,7 +389,7 @@ export const api = {
       params.set('page_size', String(page_size))
     }
     const qs = params.toString()
-    return request(`/api/admin/students${qs ? `?${qs}` : ''}`)
+    return request(`/api/admin/students${qs ? `?${qs}` : ''}`, signal ? { signal } : {})
   },
   addAdminStudent: (payload) =>
     request('/api/admin/students', {
@@ -417,7 +435,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getAdminTeams: ({ team_size = '', section = '', search = '', page = null, page_size = 20 } = {}) => {
+  getAdminTeams: ({ team_size = '', section = '', search = '', page = null, page_size = 20, signal } = {}) => {
     const params = new URLSearchParams()
     if (team_size) params.set('team_size', String(team_size))
     if (section) params.set('section', section)
@@ -427,7 +445,7 @@ export const api = {
       params.set('page_size', String(page_size))
     }
     const qs = params.toString()
-    return request(`/api/admin/teams${qs ? `?${qs}` : ''}`)
+    return request(`/api/admin/teams${qs ? `?${qs}` : ''}`, signal ? { signal } : {})
   },
   getAdminTeamDetails: (teamId) => request(`/api/admin/teams/${teamId}`),
   clearAdminTeam: (teamId) =>
@@ -457,7 +475,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  getAdminEmails: ({ status = '', team_id = '', search = '', page = 1, page_size = 25 } = {}) => {
+  getAdminEmails: ({ status = '', team_id = '', search = '', page = 1, page_size = 25, signal } = {}) => {
     const params = new URLSearchParams()
     if (status) params.set('status', status)
     if (team_id) params.set('team_id', String(team_id))
@@ -465,7 +483,7 @@ export const api = {
     params.set('page', String(page))
     params.set('page_size', String(page_size))
     const qs = params.toString()
-    return request(`/api/admin/emails${qs ? `?${qs}` : ''}`)
+    return request(`/api/admin/emails${qs ? `?${qs}` : ''}`, signal ? { signal } : {})
   },
   getAdminEmailDetail: (logId) => request(`/api/admin/emails/${logId}`),
   resendSingleEmail: (logId) =>
@@ -499,7 +517,7 @@ export const api = {
     downloadFile(`/api/admin/reports/${filename}`, filename),
   downloadAllReportsZip: () =>
     downloadFile('/api/admin/reports/all/zip', 'College_Team_Reports.zip'),
-  getAdminServerStatus: () => request('/api/admin/server/status'),
+  getAdminServerStatus: (reqOpts = {}) => request('/api/admin/server/status', reqOpts),
   startAdminServer: () =>
     request('/api/admin/server/start', {
       method: 'POST',
@@ -541,7 +559,7 @@ export const api = {
     }),
 
   // Faculty Management & Team Allocation
-  getFacultyOverview: () => request('/api/admin/faculty/overview'),
+  getFacultyOverview: (reqOpts = {}) => request('/api/admin/faculty/overview', reqOpts),
   getFaculties: ({
     search = '',
     status = '',
@@ -550,6 +568,7 @@ export const api = {
     sort_dir = 'asc',
     page = null,
     page_size = 25,
+    signal,
   } = {}) => {
     const params = new URLSearchParams()
     if (search) params.set('search', search)
@@ -562,7 +581,7 @@ export const api = {
       params.set('page_size', String(page_size))
     }
     const qs = params.toString()
-    return request(`/api/admin/faculty${qs ? `?${qs}` : ''}`)
+    return request(`/api/admin/faculty${qs ? `?${qs}` : ''}`, signal ? { signal } : {})
   },
   getFacultyDetails: (facultyId, teamSize = null) => {
     const qs = teamSize ? `?team_size=${teamSize}` : ''

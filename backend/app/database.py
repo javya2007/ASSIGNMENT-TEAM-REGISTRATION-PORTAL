@@ -24,12 +24,14 @@ REQUIRED_TABLES = (
     "student_import_logs",
 )
 
+_pool_size, _max_overflow = settings.resolved_db_pool_sizes
+
 engine = create_engine(
     settings.sqlalchemy_database_url,
     connect_args=settings.sqlalchemy_connect_args,
     pool_pre_ping=True,
-    pool_size=settings.DB_POOL_SIZE,
-    max_overflow=settings.DB_MAX_OVERFLOW,
+    pool_size=_pool_size,
+    max_overflow=_max_overflow,
     pool_timeout=settings.DB_POOL_TIMEOUT,
     pool_recycle=settings.DB_POOL_RECYCLE,
     future=True,

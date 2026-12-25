@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     # Database Connection Pooling & Timeouts (safe within PostgreSQL max_connections=100)
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 15
+    DB_MAX_TOTAL_CONNECTIONS: int = 80
     DB_POOL_TIMEOUT: int = 15
     DB_POOL_RECYCLE: int = 120
     DB_CONNECT_TIMEOUT_SECONDS: int = 10
@@ -195,6 +196,15 @@ class Settings(BaseSettings):
             return f"{host}:{port}/{db_name} (user={user})"
         except Exception:
             return "unconfigured-database"
+
+    @property
+    def resolved_db_pool_sizes(self) -> tuple[int, int]:
+        """Cap per-worker pool_size + max_overflow so total connections stay within DB_MAX_TOTAL_CONNECTIONS."""
+        workers = max(1, int(self.WEB_CONCURRENCY or 1))
+        per_worker_budget = max(4, int(self.DB_MAX_TOTAL_CONNECTIONS or 80) // workers)
+        pool_size = max(2, min(int(self.DB_POOL_SIZE), per_worker_budget))
+        max_overflow = max(0, min(int(self.DB_MAX_OVERFLOW), per_worker_budget - pool_size))
+        return pool_size, max_overflow
 
     @property
     def is_production(self) -> bool:

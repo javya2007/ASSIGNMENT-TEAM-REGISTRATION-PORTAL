@@ -148,6 +148,35 @@ def list_faculties(
     if status_filter and status_filter.strip() in ("Active", "Inactive"):
         query = query.filter(Faculty.status == status_filter.strip())
 
+    if (
+        page is not None
+        and has_teams not in ("with_teams", "without_teams")
+        and sort_by in ("serial", "name")
+    ):
+        total = query.order_by(None).count()
+        total_pages = max(1, ceil(total / page_size))
+        order_col = (
+            Faculty.name.desc() if sort_dir.lower() == "desc" else Faculty.name.asc()
+        ) if sort_by == "name" else (
+            Faculty.original_serial_number.desc()
+            if sort_dir.lower() == "desc"
+            else Faculty.original_serial_number.asc()
+        )
+        offset = (page - 1) * page_size
+        page_faculties = query.order_by(order_col).offset(offset).limit(page_size).all()
+        counts_map = _compute_faculty_counts_map(db, [f.id for f in page_faculties])
+        page_items = [
+            _serialize_faculty_summary(f, counts_map.get(f.id, (0, 0, 0)))
+            for f in page_faculties
+        ]
+        return {
+            "items": page_items,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        }
+
     all_faculties = query.order_by(Faculty.original_serial_number.asc()).all()
     counts_map = _compute_faculty_counts_map(db, [f.id for f in all_faculties])
     items = [
@@ -204,7 +233,7 @@ def get_faculty_details(
         db.query(FacultyTeamAllocation)
         .options(
             joinedload(FacultyTeamAllocation.team)
-            .joinedload(Team.members)
+            .selectinload(Team.members)
             .joinedload(TeamMember.student),
         )
         .filter(FacultyTeamAllocation.faculty_id == fac.id)

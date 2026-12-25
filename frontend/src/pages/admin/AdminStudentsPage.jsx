@@ -19,6 +19,8 @@ import {
 import AlertBanner from '../../components/AlertBanner'
 import DobInput from '../../components/DobInput'
 import { TableSkeleton } from '../../components/Skeletons'
+import AutoRefreshBar from '../../components/admin/AutoRefreshBar'
+import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 
 export default function AdminStudentsPage() {
   const [students, setStudents] = useState([])
@@ -61,8 +63,8 @@ export default function AdminStudentsPage() {
   const [addSuccess, setAddSuccess] = useState('')
   const [adding, setAdding] = useState(false)
 
-  const fetchStudents = useCallback(async () => {
-    setLoading(true)
+  const fetchStudents = useCallback(async (signal, { silent = false } = {}) => {
+    if (!silent) setLoading(true)
     setError('')
     try {
       const data = await api.getAdminStudents({
@@ -71,6 +73,7 @@ export default function AdminStudentsPage() {
         status: statusFilter,
         page,
         page_size: PAGE_SIZE,
+        signal,
       })
       if (Array.isArray(data)) {
         setStudents(data)
@@ -82,16 +85,28 @@ export default function AdminStudentsPage() {
         setTotalCount(data.total || 0)
       }
     } catch (err) {
+      if (err?.isAborted) return
+      if (silent) throw err
       setError(err.message || 'Failed to load students.')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [debouncedSearch, sectionFilter, statusFilter, page])
 
+  const {
+    lastUpdatedText,
+    isRefreshing,
+    refreshError,
+    markUpdated,
+    triggerRefresh,
+  } = useAutoRefresh((signal) => fetchStudents(signal, { silent: true }))
+
   useEffect(() => {
     lastFetchedAtRef.current = Date.now()
-    fetchStudents()
-  }, [fetchStudents])
+    const controller = new AbortController()
+    fetchStudents(controller.signal).then(() => markUpdated())
+    return () => controller.abort()
+  }, [fetchStudents, markUpdated])
 
   useEffect(() => {
     const handleVisibilityOrFocus = () => {
@@ -202,19 +217,30 @@ export default function AdminStudentsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowAddForm((v) => !v)
-            setAddError('')
-            setAddSuccess('')
-          }}
-          className="btn-primary py-2.5 px-4 text-sm"
-        >
-          <UserPlus className="h-4 w-4" />
-          {showAddForm ? 'Close Add Form' : 'Add Student'}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <AutoRefreshBar
+            lastUpdatedText={lastUpdatedText}
+            isRefreshing={isRefreshing}
+            onRefresh={() => triggerRefresh()}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setShowAddForm((v) => !v)
+              setAddError('')
+              setAddSuccess('')
+            }}
+            className="btn-primary py-2.5 px-4 text-sm"
+          >
+            <UserPlus className="h-4 w-4" />
+            {showAddForm ? 'Close Add Form' : 'Add Student'}
+          </button>
+        </div>
       </div>
+
+      {refreshError && (
+        <AlertBanner type="error">Auto-refresh failed: {refreshError}</AlertBanner>
+      )}
 
       {showAddForm && (
         <form
