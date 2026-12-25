@@ -20,8 +20,8 @@ GROUP_PREFIXES: dict[str, str] = {
     "Group B": "GB",
 }
 
-TEAM_BATCH_COUNTER_KEY = "24CSE"
-TEAM_BATCH_PREFIX = "24CSE"
+TEAM_BATCH_COUNTER_KEY = "25CSE"
+TEAM_BATCH_PREFIX = "25CSE"
 
 GROUP_CODE_TO_DISPLAY: dict[str, str] = {
     "A": "Group A",
@@ -338,5 +338,5 @@ def normalize_year(value: object | None) -> str | None:
     if not cleaned:
         return None
     if not YEAR_REGEX.match(cleaned):
-        raise ValueError(f"Invalid year '{value}'. Expected e.g. III Year or III.")
+        raise ValueError(f"Invalid year '{value}'. Expected e.g. II Year or II.")
     return cleaned

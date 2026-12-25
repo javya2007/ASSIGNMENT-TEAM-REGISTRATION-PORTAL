@@ -218,7 +218,7 @@ export default function RegisterTeamModal({ open, onClose, onCreated }) {
                 Register New Team
               </h2>
               <p className="text-xs text-slate-200">
-                Manually create a team. A unique batch ID (e.g., 24CSE001) is generated automatically.
+                Manually create a team. A unique batch ID (e.g., 25CSE001) is generated automatically.
               </p>
             </div>
           </div>

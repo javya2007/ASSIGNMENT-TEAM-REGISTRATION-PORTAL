@@ -220,7 +220,7 @@ export function validateMemberField(member) {
   } else if (!member.verified) {
     errors.registration_number =
       member.verifyError ||
-      'Enter a valid unregistered III CSE registration number to fetch student details.'
+      'Enter a valid unregistered II CSE registration number to fetch student details.'
   }
   if (name.length < 2 || (!member.verified && !NAME_REGEX.test(name))) {
     errors.student_name = 'Student name is auto-filled from a valid registration number.'

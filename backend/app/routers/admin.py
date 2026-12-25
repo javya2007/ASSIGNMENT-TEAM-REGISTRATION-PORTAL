@@ -115,7 +115,7 @@ def _serialize_admin_student(student: Student) -> AdminStudentListItem:
         cgpa=float(student.cgpa) if student.cgpa is not None else None,
         cgpa_display=format_cgpa_display(student.cgpa),
         branch=student.branch or "CSE",
-        year=student.year or "III Year",
+        year=student.year or "II Year",
         section=student.section,
         group_name=group_code,
         group_display=group_display,
@@ -336,7 +336,7 @@ def add_student(
         email=norm_email or None,
         cgpa=payload.cgpa,
         branch=payload.branch or "CSE",
-        year=payload.year or "III Year",
+        year=payload.year or "II Year",
         section=payload.section,
         group_name=resolved_group,
     )

@@ -283,7 +283,7 @@ def get_faculty_details(
                         year=(
                             m.student.year
                             if getattr(m, "student", None) and m.student.year
-                            else "III Year"
+                            else "II Year"
                         ),
                         section=m.section,
                         group_name=m.group_name,

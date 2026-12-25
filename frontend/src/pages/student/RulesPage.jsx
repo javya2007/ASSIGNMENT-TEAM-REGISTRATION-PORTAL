@@ -26,7 +26,7 @@ const COLUMN_TWO_RULES = [
   {
     num: 4,
     title: 'Group Flexibility',
-    text: 'Students can form teams with any III CSE students across sections A1 to A6.',
+    text: 'Students can form teams with any II CSE students across sections A1 to A6.',
   },
   {
     num: 5,
@@ -100,7 +100,7 @@ export default function RulesPage() {
                 Rules &amp; Regulations
               </h1>
               <p className="text-xs sm:text-sm text-slate-200">
-                III CSE Assignment Team Formation Guidelines
+                II CSE Assignment Team Formation Guidelines
               </p>
             </div>
           </div>

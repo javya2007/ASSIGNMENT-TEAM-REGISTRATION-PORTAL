@@ -190,7 +190,7 @@ export default function StudentDetailFormCard({
             gender: res.preloaded_gender || '',
             section: res.preloaded_section || '',
             branch: res.preloaded_branch || 'CSE',
-            year: res.preloaded_year || 'III Year',
+            year: res.preloaded_year || 'II Year',
             cgpa:
               res.preloaded_cgpa !== null && res.preloaded_cgpa !== undefined
                 ? String(res.preloaded_cgpa)

@@ -54,7 +54,7 @@ from app.services.validation import (
 
 
 def _highest_team_batch_seq(db: Session) -> int:
-    """Return the highest numeric suffix currently used by 24CSE### teams."""
+    """Return the highest numeric suffix currently used by 25CSE### teams."""
     numbers = db.execute(select(Team.team_number)).scalars().all()
     max_num = 0
     for t_num in numbers:
@@ -134,7 +134,7 @@ def serialize_team(team: Team) -> TeamResponse:
                 cgpa=float(m.cgpa) if m.cgpa is not None else None,
                 cgpa_display=format_cgpa_display(m.cgpa),
                 branch=(m.student.branch if getattr(m, "student", None) and m.student.branch else "CSE"),
-                year=(m.student.year if getattr(m, "student", None) and m.student.year else "III Year"),
+                year=(m.student.year if getattr(m, "student", None) and m.student.year else "II Year"),
                 section=m.section,
                 group_name=m.group_name,
                 github_url=m.github_url,
@@ -166,7 +166,7 @@ def get_student_team(db: Session, student_id: int) -> Team | None:
 
 VALID_GENDERS = ("Male", "Female")
 NOT_FOUND_MESSAGE = (
-    "Student registration number not found. Please enter a valid III CSE student registration number."
+    "Student registration number not found. Please enter a valid II CSE student registration number."
 )
 ALREADY_REGISTERED_MESSAGE = (
     "Member is already registered. Please select another member."
@@ -293,7 +293,7 @@ def verify_member_eligibility(
         preloaded_cgpa=float(student.cgpa) if student.cgpa is not None else None,
         preloaded_cgpa_display=format_cgpa_display(student.cgpa),
         preloaded_branch=student.branch or "CSE",
-        preloaded_year=student.year or "III Year",
+        preloaded_year=student.year or "II Year",
     )
 
 
@@ -493,7 +493,7 @@ def submit_team(
 
         group_name = get_group_for_section(resolved_sections[req.members[0].registration_number])
 
-        # Atomic SQL increment inside transaction (24CSE001 series)
+        # Atomic SQL increment inside transaction (25CSE001 series)
         inc_row = db.execute(
             text(
                 "UPDATE team_counters "
@@ -679,7 +679,7 @@ def clear_team_registration(
             ]
         )
 
-        # Lock unified 24CSE batch counter before deleting team so counter stays consistent
+        # Lock unified 25CSE batch counter before deleting team so counter stays consistent
         counter = (
             db.execute(
                 select(TeamCounter)
@@ -744,7 +744,7 @@ def clear_team_registration(
         db.execute(delete(Team).where(Team.id == team.id))
         db.flush()
 
-        # Recompute counter last_number from highest remaining 24CSE### team number
+        # Recompute counter last_number from highest remaining 25CSE### team number
         if counter is not None:
             counter.last_number = _highest_team_batch_seq(db)
 
@@ -976,7 +976,7 @@ def lookup_student_for_admin(db: Session, registration_number: str) -> dict:
         "email": student.email,
         "mobile_number": student.mobile_number,
         "branch": student.branch or "CSE",
-        "year": student.year or "III Year",
+        "year": student.year or "II Year",
         "already_registered": already_registered,
         "team_number": team_number,
         "eligible": eligible,
@@ -1165,7 +1165,7 @@ def admin_create_team(
         leader_student = students_by_reg[leader_reg]
         group_name = get_group_for_section(resolved_sections[leader_reg])
 
-        # Atomic SQL increment inside transaction (24CSE001 series)
+        # Atomic SQL increment inside transaction (25CSE001 series)
         inc_row = db.execute(
             text(
                 "UPDATE team_counters "

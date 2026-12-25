@@ -44,7 +44,7 @@ def get_my_profile(
         cgpa=float(student.cgpa) if student.cgpa is not None else None,
         cgpa_display=format_cgpa_display(student.cgpa),
         branch=student.branch or "CSE",
-        year=student.year or "III Year",
+        year=student.year or "II Year",
         section=student.section,
         group_name=group_name,
         has_submitted_team=membership is not None,

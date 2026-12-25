@@ -668,7 +668,7 @@ def import_students_from_file(
                     )
 
                 next_branch = branch if branch is not None else (existing.branch or "CSE")
-                next_year = year if year is not None else (existing.year or "III Year")
+                next_year = year if year is not None else (existing.year or "II Year")
                 next_cgpa = cgpa if cgpa is not None else existing_cgpa_dec
 
                 changed_fields: list[str] = []
@@ -747,7 +747,7 @@ def import_students_from_file(
                         )
                     )
                 resolved_branch = branch or "CSE"
-                resolved_year = year or "III Year"
+                resolved_year = year or "II Year"
                 new_insert_rows.append(
                     {
                         "registration_number": reg_no,
@@ -1038,7 +1038,7 @@ def generate_sample_template_xlsx() -> bytes:
             "15-08-2006",
             "Male",
             "CSE",
-            "III Year",
+            "II Year",
             "A1",
             "9876543210",
             "aarav.sharma@college.edu",
@@ -1052,7 +1052,7 @@ def generate_sample_template_xlsx() -> bytes:
             "22-03-2006",
             "Female",
             "CSE",
-            "III Year",
+            "II Year",
             "A4",
             "9876543211",
             "diya.reddy@college.edu",

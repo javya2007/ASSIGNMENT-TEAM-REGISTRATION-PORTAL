@@ -104,7 +104,7 @@ export function TeamDraftProvider({ children }) {
             : '',
         cgpa_display: profile.cgpa_display || formatCgpaDisplay(profile.cgpa),
         branch: profile.branch || 'CSE',
-        year: profile.year || 'III Year',
+        year: profile.year || 'II Year',
         section: profile.section || currentLeader.section,
         verified: true,
         verifyMessage: 'Verified Logged-in Student',
