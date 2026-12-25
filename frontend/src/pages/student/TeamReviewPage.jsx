@@ -1,0 +1,289 @@
+import { useState } from 'react'
+import { Navigate, useNavigate } from 'react-router-dom'
+import {
+  Crown,
+  Edit3,
+  ExternalLink,
+  Lock,
+  Send,
+} from 'lucide-react'
+import { api } from '../../services/api'
+import { useAuth } from '../../context/AuthContext'
+import { useTeamDraft } from '../../context/TeamDraftContext'
+import {
+  TERMS_VERSION,
+  buildTermsConfirmationText,
+  formatCgpaDisplay,
+  normalizeEmail,
+  normalizeMobile,
+  normalizeName,
+  normalizeRegNo,
+  validateTeamDraft,
+} from '../../services/validation'
+import StepProgress from '../../components/StepProgress'
+import DynamicTermsSection from '../../components/DynamicTermsSection'
+import AlertBanner from '../../components/AlertBanner'
+import ConfirmDialog from '../../components/ConfirmDialog'
+
+export default function TeamReviewPage() {
+  const { refreshSession } = useAuth()
+  const {
+    teamSize,
+    members,
+    termsAccepted,
+    acceptedTeamSize,
+    acceptedTermsVersion,
+    setSubmittedTeam,
+    clearDraft,
+  } = useTeamDraft()
+  const navigate = useNavigate()
+
+  const activeMembers = members.slice(0, teamSize)
+  const validation = validateTeamDraft(activeMembers, teamSize)
+  const hasValidTermsAcceptance = Boolean(
+    termsAccepted &&
+      acceptedTeamSize === teamSize &&
+      acceptedTermsVersion === TERMS_VERSION
+  )
+
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+
+  if (!validation.isValid || !hasValidTermsAcceptance) {
+    return <Navigate to="/register/members" replace />
+  }
+
+  const leader = activeMembers[0]
+  const sectionsSummary = [...new Set(activeMembers.map((m) => m.section).filter(Boolean))].join(', ')
+
+  const handleFinalSubmit = async () => {
+    if (!hasValidTermsAcceptance) {
+      setSubmitError('Please review and accept the Terms & Conditions for your selected team size.')
+      return
+    }
+    setSubmitting(true)
+    setSubmitError('')
+    try {
+      const payload = {
+        team_size: teamSize,
+        terms_accepted: true,
+        terms_version: TERMS_VERSION,
+        confirmation_text: buildTermsConfirmationText(teamSize),
+        members: activeMembers.map((m) => ({
+          student_name: normalizeName(m.student_name),
+          registration_number: normalizeRegNo(m.registration_number),
+          gender: m.gender,
+          mobile_number: normalizeMobile(m.mobile_number),
+          email: normalizeEmail(m.email),
+          cgpa:
+            m.cgpa !== '' && m.cgpa !== null && m.cgpa !== undefined
+              ? Number(m.cgpa)
+              : null,
+          branch: m.branch || null,
+          year: m.year || null,
+          section: m.section.trim().toUpperCase(),
+          github_url: m.github_url.trim(),
+          linkedin_url: m.linkedin_url.trim(),
+        })),
+      }
+      const createdTeam = await api.submitTeam(payload)
+      setSubmittedTeam(createdTeam)
+      clearDraft()
+      await refreshSession()
+      setConfirmDialogOpen(false)
+      navigate('/status', { replace: true, state: { registrationSuccess: true } })
+    } catch (err) {
+      setConfirmDialogOpen(false)
+      setSubmitError(err.message || 'Submission failed. No changes were saved.')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <StepProgress current="review" />
+
+      <div className="space-y-6">
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+            <div>
+              <h1 className="text-2xl font-bold text-[#010D47]">
+                Team Review &amp; Final Confirmation
+              </h1>
+              <p className="text-sm text-slate-500 mt-1">
+                Verify all member details carefully. Submissions cannot be
+                edited after confirmation.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/register/members')}
+              className="btn-secondary py-2 px-4 text-xs sm:text-sm"
+            >
+              <Edit3 className="h-4 w-4 text-[#00FFFF]" />
+              Edit Details
+            </button>
+          </div>
+
+          {submitError && (
+            <AlertBanner type="error" title="Submission Failed" className="mt-5">
+              {submitError}
+            </AlertBanner>
+          )}
+
+          {/* Summary KPI Strip */}
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-slate-200 bg-[#F5F7FC] p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Team Size
+              </p>
+              <p className="mt-1 text-lg font-extrabold text-[#010D47]">
+                {teamSize} Members
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#010D47]/20 bg-[#010D47] p-4 text-white">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#00FFFF]">
+                Sections
+              </p>
+              <p className="mt-1 text-lg font-extrabold text-white">
+                {sectionsSummary}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-[#F5F7FC] p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Team Leader
+              </p>
+              <p className="mt-1 text-sm font-extrabold text-[#010D47] truncate">
+                {leader.student_name}
+              </p>
+              <p className="text-xs font-bold text-[#FF6600]">
+                {leader.registration_number}
+              </p>
+            </div>
+          </div>
+
+          {/* Member Details Table / Cards */}
+          <div className="mt-6 space-y-4">
+            <h2 className="text-base font-bold text-[#010D47]">
+              All Team Members ({activeMembers.length})
+            </h2>
+            <div className="grid grid-cols-1 gap-4">
+              {activeMembers.map((m, idx) => (
+                <div
+                  key={m.registration_number}
+                  className={`rounded-2xl border p-5 ${
+                    idx === 0
+                      ? 'border-[#010D47]/30 bg-[#F5F7FC]'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-[#010D47]">
+                        Member {idx + 1}: {m.student_name}
+                      </span>
+                      {idx === 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#010D47] border border-[#00FFFF]/40 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#00FFFF]">
+                          <Crown className="h-3 w-3 text-[#FF6600]" />
+                          TEAM LEADER
+                        </span>
+                      )}
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-bold text-[#010D47]">
+                      {m.registration_number} • Section: {m.section}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4 text-slate-600">
+                    <div>
+                      <span className="font-semibold text-[#010D47]">Gender:</span>{' '}
+                      {m.gender}
+                    </div>
+                    <div>
+                      <span className="font-semibold text-[#010D47]">Mobile:</span>{' '}
+                      {m.mobile_number}
+                    </div>
+                    <div className="truncate">
+                      <span className="font-semibold text-[#010D47]">Email:</span>{' '}
+                      {m.email}
+                    </div>
+                    <div>
+                      <span className="font-semibold text-[#010D47]">CGPA:</span>{' '}
+                      {formatCgpaDisplay(m.cgpa)}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-4 text-xs">
+                    <a
+                      href={m.github_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#010D47] hover:text-[#FF6600]"
+                    >
+                      GitHub Profile <ExternalLink className="h-3 w-3" />
+                    </a>
+                    <a
+                      href={m.linkedin_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#010D47] hover:text-[#FF6600]"
+                    >
+                      LinkedIn Profile <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Accepted Dynamic Terms & Conditions Summary */}
+          <div className="mt-8 space-y-3">
+            <DynamicTermsSection
+              teamSize={teamSize}
+              accepted
+              showCheckbox={false}
+            />
+            <p className="inline-flex items-center gap-1.5 px-1 text-xs font-semibold text-slate-600">
+              <Lock className="h-3.5 w-3.5 text-[#FF6600]" />
+              Once submitted, team details are permanently locked and cannot be edited.
+            </p>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/register/members')}
+              className="btn-secondary"
+            >
+              <Edit3 className="h-4 w-4 text-[#00FFFF]" />
+              Edit Details
+            </button>
+
+            <button
+              type="button"
+              disabled={!hasValidTermsAcceptance || submitting}
+              onClick={() => setConfirmDialogOpen(true)}
+              className="btn-primary py-3 px-7 disabled:bg-slate-300 disabled:text-slate-500"
+            >
+              <Send className="h-4 w-4" />
+              {submitting ? 'Registering Team...' : 'Submit / Register Team'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirmDialogOpen}
+        title="Confirm Permanent Team Submission"
+        message="Once submitted, your team will receive an official Team Number and all records will be permanently locked against further edits. Are you sure you want to submit?"
+        confirmLabel="Yes, Submit & Lock Team"
+        loading={submitting}
+        onCancel={() => setConfirmDialogOpen(false)}
+        onConfirm={handleFinalSubmit}
+      />
+    </div>
+  )
+}
