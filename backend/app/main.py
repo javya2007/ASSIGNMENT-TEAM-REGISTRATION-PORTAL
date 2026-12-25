@@ -265,6 +265,13 @@ def _build_health_response():
 
 @app.get("/health")
 def root_health_check():
+    """Lightweight liveness probe for Railway healthcheck (HTTP 200, no DB query or secret exposure)."""
+    return {"status": "ok"}
+
+
+@app.get("/health/ready")
+def readiness_check():
+    """Full readiness check verifying PostgreSQL connectivity and required tables."""
     return _build_health_response()
 
 
